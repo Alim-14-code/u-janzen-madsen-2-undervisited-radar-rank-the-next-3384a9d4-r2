@@ -1,0 +1,1 @@
+Read one snapshot of Roblox games from /input/<id>.in and write {"ranked": [...]} to /output/<id>.out: the at most 10 eligible games (under 25,000 total visits), likeliest first, expected to pass 100,000 visits within the 30 days after the snapshot — or an empty list when the week looks like nothing will break out.
