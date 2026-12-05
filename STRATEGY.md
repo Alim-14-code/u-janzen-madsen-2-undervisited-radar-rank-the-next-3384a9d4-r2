@@ -1,75 +1,129 @@
 # STRATEGY — Undervisited Radar R2
 
-## Premise
-A breakout needs roughly 3,000 extra visits/day for 30 days
-(`(100,000 − visits) / 30`). No eligible game is anywhere near that level
-today (typical level is 200–1,500/day), so a breakout is a game whose daily
-visits keep *growing*. The only question the snapshot can answer is: which
-games are on a real, sustained growth path, and which are fakes — a
-one-day spike, a launch that opened big and went flat, or a new game with
-two days of history and no signal at all.
+## Where R1 lost its points
 
-## Approach
-For each eligible game, fit a log-linear slope on its **active (non-zero)
-days only**, average the full-history slope with the last-7 slope, shrink it
-hard by history length (`n/(n+7)`), cap it at 0.10/day, and project 30 days
-of exponential growth from the level (median of the last 3 active days).
-Score = `log(projected / needed)` plus a small session-length term, minus
-residual noise, minus a spike penalty. Rank by score, take the top few.
+R1 finished round 1 at rank 3,525/6,338 with score 92 — the modal score of
+the whole field: 11/12 practice × 8 pts + example 4 pts. The one practice
+week it missed was **p02, at 0.3904 against the 0.4 bar**. The final is
+decided on 17 hidden tests (15 breakout weeks × 6 pts, 2 no-breakout weeks
+× 5 pts), so the cheapest 8 points available are p02 — and every hidden
+week is a fresh draw of the same four week kinds, so the fix has to
+generalise, not just patch p02.
 
-## Signals and why each
-- **Slope on active days only.** R1-style slopes over all 14 days treat
-  pre-release zeros as data. A game released 3 days ago at 2,500 visits/day
-  gets an enormous fake slope from `0 → 2500`; fitting only active days
-  kills that artifact.
-- **Shrinkage `n/(n+7)` + cap 0.10/day.** A 2–4 day history cannot pin a
-  growth rate: the practice decoys with 3-day slopes near 1.6/day all faded.
-  Shrinking toward zero (and capping) makes short histories prove themselves
-  through level and retention instead of slope.
-- **Level (median last 3 active days).** Medians resist single-day spikes;
-  the level is the base the projection grows from.
-- **Residual around the log fit.** Steady growers fit a straight line in
-  log space; spike-and-fade games do not. Penalised at 0.5×.
-- **Spike (max / median above 2.2).** A one-day spike that fades within
-  days is the kit's named trap; penalised at 0.2× the excess.
-- **Favorites share < 2% → −1.2.** Staying power shows, noisily, in
-  favorites and session length. In practice, the worst top-ranked miss
-  (p09) had favorites 0.6% and a 3-minute session; genuine breakouts
-  almost never sit that low.
-- **≤ 2 active days → −0.7 (×0.6 in viral weeks).** Two points carry no
-  slope information, and high-launch 2-day games are the classic fading
-  launch. In viral weeks they are softened, because viral weeks really do
-  contain 1-day-old breakouts — but only as filler, never at the top.
-- **Session length.** Small term (`0.4 × (min(session,30) − 15)/15`):
-  longer sessions weakly predict continuation.
+## The p02 diagnosis
 
-## Form (pick count) and the gate
-The DCG denominator is `max(#picks, #breakouts)`, so over-picking in a
-quiet week (2–4 breakouts) is the most expensive mistake in the comp, and
-any pick in a no-breakout week scores 0. The week's platform drift —
-median slope of the *ineligible* (established) games — reads the week type
-without touching the candidates: viral drift ≈ +0.027 → up to 10 picks;
-normal drift ≈ 0 → 5; quiet drift ≈ −0.01 → 2; drift below −0.018, or
-below −0.015 with no candidate scoring above 0.3 → empty list. A score
-gate of −0.5 drops hopeless candidates in every week. On practice this
-gate returns the empty list on all three no-breakout weeks (scores 1.0
-each) while never emptying a breakout week.
+R1 fitted its slope on the last 7 days with zeros included. In p02 that
+made three 3-day-old flat launches (~2,000–3,300 visits/day, then flat)
+look like the fastest growers in the snapshot: zeros before release drag
+the fitted line down at the left, so a flat launch reads as a steep climb.
+Meanwhile the true second breakout grew 316 → 492 → 702 across its three
+active days — a real climb that R1's formula ranked below the flat ones.
+The diagnosis is about the estimator, not the weights: **zeros are not
+data**. A game released 3 days ago has 3 observations, not 14 with 11
+zeros.
 
-## p02 diagnosis (the R1 failure)
-R1 scored p02 at 0.3904: it ranked one breakout first, then three decoys,
-and missed the second breakout entirely. The decoys were 3-day-old games
-that launched at ~2,000–3,300 visits/day and went flat (`g35112`,
-`g18253`, `g33492`) — their zero-inflated last-7 slopes (~1.6/day) made
-them look like the fastest growers in the snapshot, while the true second
-breakout (`g245`, launched at 316/day and growing 316 → 492 → 702) looked
-slower. The fix is exactly the active-days-only slope plus the
-≤2-active-day penalty: under R2 the flat launches project near their
-level (far below `needed`), `g245` ranks second, and p02 scores 0.6367.
+## The R2 estimator
 
-## Distinctiveness
-R2 is not a re-tuned R1: the slope is defined on a different domain
-(active days), the shrinkage is far stronger, the pick count is driven by
-platform drift with a hard no-breakout gate, and two explicit penalties
-(short history, near-zero favorites) target the exact failure modes the
-practice data shows. Worst practice week is 0.4852 (p04); every practice
-week clears the 0.4 bar with margin, and the example scores 1.0.
+1. **Active-days-only log-linear slope.** Fit log(daily visits) on day
+   index using only days with visits > 0. A flat launch now has slope
+   ≈ 0 instead of a fake steep one; a genuine 316 → 492 → 702 climb
+   keeps its slope.
+2. **Shrinkage.** Slope × n/(n+7). Three points of evidence should not
+   move the forecast as much as fourteen.
+3. **Evidence-dependent cap.** Cap = 0.04 + 0.06·min(n,14)/14 per day.
+   A 3-day launch caps near 0.053/day; a full 14-day history caps at
+   0.10/day. The first R2 draft used a flat 0.10 cap and p01 still failed
+   at 0.3869: a 4-day-old launch with a raw slope of 0.307 (shrunk to the
+   0.10 cap) projected ~200× its level and outranked the real breakout.
+   Capping young slopes harder fixed p01 (0.3869 → 0.6131) without
+   touching the reliable full-history slopes.
+4. **Level and projection.** Level = median of the last 3 active days.
+   The 30-day projection is the SUM of thirty daily levels
+   `level·exp(slope·t)`, not a single end-of-month value: a breakout is
+   reached by accumulating visits, and crossing 100,000 on day 20 counts
+   the same as crossing it on day 30.
+5. **Score.** `log(projected / needed)` + 5.0·slope − 2.0·residual, plus
+   small staying-power bonuses (favorites share up to +0.5, session
+   length up to +0.3), minus the penalties below.
+
+## Penalties
+
+- **Residual noise** (−2.0 × RMS of the log residuals): a jagged history
+  is less trustworthy than a clean trend at the same slope.
+- **One-day spike, measured against the trend.** The first R2 draft used
+  max/median > 2.2. That punishes the wrong games: a steady grower whose
+  last days are far above its median (e.g. p06's g43886, daily visits
+  50 → 458 across 14 days) reads as "spiky" when it is just growing.
+  R2 measures the spike as the **largest positive residual from the
+  fitted log trend** and penalises 2.0 × max(0, residual − ln 2.2). A
+  single day far above its own trend counts; a steady climb does not.
+  Switching to this measure lifted p06 0.429 → 0.567, p08 0.766 → 0.860
+  and p09 0.580 → 0.703, and raised the worst breakout week to 0.553.
+- **Thin history** (−0.7 for ≤2 active days): two points always fit a
+  perfect line, so they must not outrank real trends.
+- **Weak staying power** (−1.2 for favorites share < 2%): the kit's
+  simulation says staying power shows, noisily, in favorites share and
+  session length.
+
+## Week type and pick count
+
+The week kind is not in the snapshot, but it shows in the platform drift:
+the median raw log-slope of the ineligible (≥25,000 visits) games.
+Measured on practice:
+
+| kind | drift range | picks |
+| ---- | ----------: | ----: |
+| viral | +0.026 to +0.027 | up to 10 |
+| normal | −0.0002 to +0.003 | 5 |
+| quiet | −0.012 to −0.003 | 2 |
+| no-breakout | −0.025 to −0.022 | 0 (empty list) |
+
+Thresholds used: drift > 0.015 → viral (10 picks); −0.002 to 0.015 →
+normal (5); below −0.002 → quiet (2). The gaps between kinds are wide:
+the quietest breakout week sits at −0.0119 and the noisiest no-breakout
+week at −0.0219, so the gate at −0.018 has margin on both sides.
+
+Pick discipline matters most in quiet weeks: with only 2–4 breakouts,
+every wrong pick above a correct one pushes it down the DCG, and every
+pick past the breakout count inflates the denominator. Quiet weeks never
+take more than the 2 highest-confidence games.
+
+## No-breakout gate
+
+Drift ≤ −0.018 returns an empty list. All three no-breakout practice
+weeks fire the gate (score 1.0 each). A false negative on a breakout week
+would cost that week's 6 points, but the gate's threshold sits in a wide
+empty band of the drift distribution, and the practice evidence is 3/3
+correct on both sides.
+
+## What cannot be fixed
+
+Two kinds of breakout are invisible in the snapshot by construction, and
+the kit's rules say so: a game flat at the snapshot that starts rising
+only inside the 30 days (p06's g22940: ~550/day flat, then 178,550 in
+30 days), and a 1-day-old launch with a single day of history (p06's
+g29550: one day of 1,293 visits, then 167,149). No estimator recovers
+those; the design accepts losing them and wins on the games whose signal
+is actually in the snapshot.
+
+## Local results (kit checker, verified)
+
+| case | week | score | bar | result |
+| ---- | ---- | ----: | --: | ------ |
+| ex1  | example | 1.0000 | 1.0 | pass |
+| p01  | quiet | 0.6131 | 0.4 | pass |
+| p02  | quiet | 0.6131 | 0.4 | pass |
+| p03  | quiet | 0.7654 | 0.4 | pass |
+| p04  | normal | 0.7860 | 0.4 | pass |
+| p05  | normal | 0.5531 | 0.4 | pass |
+| p06  | normal | 0.5667 | 0.4 | pass |
+| p07  | viral | 0.6281 | 0.4 | pass |
+| p08  | viral | 0.8604 | 0.4 | pass |
+| p09  | viral | 0.7026 | 0.4 | pass |
+| p10  | no-breakout | 1.0000 | 0.4 | pass |
+| p11  | no-breakout | 1.0000 | 0.4 | pass |
+| p12  | no-breakout | 1.0000 | 0.4 | pass |
+
+13/13 pass. Worst breakout week 0.5531 (p05) — above the 0.45 target and
+the 0.4 bar. Mean breakout-week score 0.6765; 7 of 9 breakout weeks at or
+above 0.6. No week below 0.4.
